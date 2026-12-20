@@ -362,7 +362,7 @@ var JUDUL_LAYAR = {dashboard:"Dashboard", kegiatan:"Kegiatan & SPJ", formulir:"F
   detail:"Rincian kegiatan", jadwal:"Jadwal Saya", matrix:"Matrix Kegiatan",
   schedule:"Schedule Usulan", anggaran:"Anggaran & Pagu", cetak:"Cetak Dokumen",
   backup:"Backup & Data", pengaturan:"Pengaturan", panduan:"Panduan Singkat"};
-var VERSI_APP = "3.0.1";
+var VERSI_APP = "3.1.0";
 
 /* Umur backup dalam hari; -1 kalau belum pernah. */
 function umurBackupHari(){
@@ -394,11 +394,74 @@ function gambarNav(){
     "Tahun anggaran <strong>"+esc(data.pengaturan.tahunAnggaran||"—")+"</strong> · "+
     data.kegiatan.length+" kegiatan tercatat"+
     '<div class="status-backup"><span class="titik-status '+kelas+'" aria-hidden="true"></span><span>'+teksBackup+"</span></div>"+
-    '<div style="margin-top:.5rem;opacity:.75">Tertib PPTK v'+VERSI_APP+" · data hanya di browser ini</div>";
+    '<div style="margin-top:.5rem;opacity:.75">Tertib PPTK v'+VERSI_APP+" · data hanya di browser ini</div>"+
+    /* Di HP tombol tema dan backup cepat pindah ke laci ini supaya
+       bilah atas tinggal judul, cari, tambah, dan keluar. Di laptop
+       keduanya disembunyikan CSS, jadi tampilan laptop tidak berubah. */
+    '<div class="khusus-hp aksi-laci">'+
+    '<button type="button" onclick="ubahTema();gambarNav()">'+ikon(temaSekarang()==="gelap"?"matahari":"bulan")+
+      "<span>"+(temaSekarang()==="gelap"?"Mode terang":"Mode gelap")+"</span></button>"+
+    '<button type="button" onclick="unduhBackup(true)">'+ikon("unduh")+"<span>Backup JSON sekarang</span></button></div>";
   var judul = document.getElementById("judulAtas");
   if(judul) judul.textContent = JUDUL_LAYAR[layar.nama] || "Dashboard";
   var sub = document.getElementById("subAtas");
   if(sub) sub.textContent = data.pengaturan.namaPuskesmas || "Puskesmas Tanjungwangi";
+  gambarNavBawah(telat);
+  pasangTombolCariHp();
+}
+/* ---------------- Navigasi bawah HP (v3.1) ----------------
+   Lima tujuan yang paling sering dipakai, selalu dalam jangkauan
+   jempol. "Menu" membuka laci yang sama dengan sidebar, jadi tidak
+   ada menu yang hilang. Hanya digambar CSS pada layar sempit; di
+   laptop elemen ini tidak ditampilkan sama sekali. Schedule dipilih
+   mendampingi Jadwal karena dari sanalah kegiatan diimpor; Matrix
+   tetap satu ketukan lewat Menu. */
+var MENU_BAWAH = [
+  ["dashboard","dashboard","Dashboard"],
+  ["kegiatan","clipboard","Kegiatan"],
+  ["jadwal","kalender","Jadwal"],
+  ["schedule","schedule","Schedule"]
+];
+function gambarNavBawah(telat){
+  if(!document.body) return;
+  var bar = document.getElementById("navBawah");
+  if(!bar){
+    bar = document.createElement("nav");
+    bar.id="navBawah"; bar.className = "nav-bawah no-print";
+    bar.setAttribute("aria-label","Navigasi bawah");
+    document.body.appendChild(bar);
+  }
+  var diLaci = ["matrix","anggaran","cetak","backup","pengaturan","panduan"].indexOf(layar.nama) >= 0;
+  bar.innerHTML = MENU_BAWAH.map(function(m){
+      var aktif = layar.nama === m[0] ||
+        (m[0] === "kegiatan" && (layar.nama === "formulir" || layar.nama === "detail"));
+      var lencana = (m[0] === "kegiatan" && telat)
+        ? '<span class="lencana-bawah" aria-label="'+telat+' SPJ terlambat">'+telat+"</span>" : "";
+      return '<button type="button" class="'+(aktif?"aktif":"")+'"'+(aktif?' aria-current="page"':"")+
+        ' onclick="ke(\''+m[0]+'\')"><span class="ikon-bawah">'+ikon(m[1])+lencana+"</span>"+
+        "<span>"+esc(m[2])+"</span></button>";
+    }).join("")+
+    '<button type="button" class="'+(diLaci?"aktif":"")+'" aria-haspopup="true" onclick="bukaSamping()">'+
+    '<span class="ikon-bawah">'+ikon("menu")+"</span><span>Menu</span></button>";
+}
+/* Ikon cari di bilah atas HP: kolom pencarian baru turun sebagai
+   baris sendiri sesudah diketuk, jadi bilah atas tetap satu baris. */
+function pasangTombolCariHp(){
+  if(document.getElementById("btnCariHp")) return;
+  var bar = document.querySelector(".topbar"); if(!bar) return;
+  var cari = document.querySelector(".cari-cepat"); if(!cari) return;
+  var b = document.createElement("button");
+  b.type = "button"; b.id="btnCariHp"; b.className = "btn-ikon btn-cari-hp";
+  b.setAttribute("aria-label","Cari kegiatan"); b.setAttribute("aria-expanded","false");
+  b.title = "Cari kegiatan";
+  b.innerHTML = ikon("cari");
+  b.onclick = function(){
+    var buka = !document.body.classList.contains("cari-terbuka");
+    document.body.classList.toggle("cari-terbuka", buka);
+    b.setAttribute("aria-expanded", buka ? "true" : "false");
+    if(buka){ var el = document.getElementById("cariCepatInput"); if(el) el.focus(); }
+  };
+  bar.insertBefore(b, cari);
 }
 function ke(nama, id){
   layar = {nama:nama, id:id || ""};
@@ -433,12 +496,92 @@ function polesTampilan(isi){
     wadah.appendChild(t);
   });
   Array.prototype.forEach.call(isi.querySelectorAll(".filter"), function(f){
-    if(f.querySelector(".filter-judul") || f.querySelector(".dok-pilihan")) return;
-    var j = document.createElement("div");
-    j.className = "filter-judul";
-    j.innerHTML = ikon("filter")+"<span>Saring tampilan</span>";
-    f.insertBefore(j, f.firstChild);
+    if(f.querySelector(".dok-pilihan")) return;
+    if(!f.querySelector(".filter-judul")){
+      var j = document.createElement("div");
+      j.className = "filter-judul";
+      j.innerHTML = ikon("filter")+"<span>Saring tampilan</span>";
+      f.insertBefore(j, f.firstChild);
+    }
+    pasangFilterLipat(f);
   });
+  /* Tabel daftar diberi label kolom dari kepalanya sendiri, supaya di
+     HP tiap baris bisa digambar CSS sebagai kartu bertumpuk berlabel
+     tanpa mengubah isi, urutan, atau logika layarnya. Lembar dokumen
+     cetak (#lembar) tidak pernah disentuh. */
+  Array.prototype.forEach.call(isi.querySelectorAll("table"), function(t){
+    if(t.closest && t.closest("#lembar")) return;
+    t.classList.add("kartu-hp");
+    var label = Array.prototype.map.call(t.querySelectorAll("th"), function(th){
+      return String(th.textContent || "").replace(/\s+/g," ").trim();
+    });
+    Array.prototype.forEach.call(t.querySelectorAll("tr"), function(tr){
+      var sel = tr.querySelectorAll("td"), kolom = 0;
+      Array.prototype.forEach.call(sel, function(td){
+        var rentang = parseInt(td.getAttribute("colspan"), 10) || 1, i = kolom;
+        kolom += rentang; /* baris total ber-colspan tidak menggeser label sesudahnya */
+        if(rentang > 1){ td.classList.add("sel-lebar"); return; }
+        if(!td.getAttribute("data-l") && label[i]) td.setAttribute("data-l", label[i]);
+        if(td.querySelector("button")) td.classList.add("sel-aksi");
+        else if(!String(td.textContent || "").trim()) td.classList.add("sel-kosong");
+      });
+    });
+  });
+  /* Bilah aksi lengket HP: simpan formulir dan cetak dokumen selalu
+     dalam jangkauan jempol, tepat di atas navigasi bawah. Tombol
+     aslinya tetap ada; bilah ini disembunyikan CSS di layar lebar. */
+  if(layar.nama === "formulir" || (layar.nama === "cetak" && isi.querySelector("#lembar"))){
+    var bilah = document.createElement("div");
+    bilah.className = "bilah-lengket no-print";
+    bilah.innerHTML = layar.nama === "formulir"
+      ? '<button type="button" class="btn utama" onclick="simpanKegiatan()">'+ikon("centang")+" Simpan kegiatan</button>"
+      : '<button type="button" class="btn utama" onclick="window.print()">'+ikon("cetak")+" Cetak dokumen ini</button>";
+    isi.appendChild(bilah);
+  }
+}
+/* Filter yang bisa dilipat di HP (v3.1). Pencarian (atau medan pertama
+   bila tidak ada pencarian, misalnya bulan pada Jadwal) selalu
+   terlihat; sisanya baru turun sesudah tombol Filter diketuk. Keadaan
+   terbuka diingat per layar, karena tiap perubahan filter menggambar
+   ulang layar — tanpa ini panelnya menutup sendiri di tengah dipakai.
+   Logika saringnya sendiri tidak berubah sama sekali. */
+var _filterTerbuka = {};
+function pasangFilterLipat(f){
+  var kisi = f.querySelector(".kisi"); if(!kisi || f.querySelector(".tombol-filter")) return;
+  var medan = Array.prototype.filter.call(kisi.children, function(x){ return x.tagName === "DIV"; });
+  if(medan.length < 3) return;
+  var utama = null;
+  medan.forEach(function(m){ if(!utama && m.querySelector('input[type="search"]')) utama = m; });
+  if(!utama) utama = medan[0];
+  utama.classList.add("medan-utama");
+  var aktif = 0;
+  medan.forEach(function(m){
+    if(m === utama) return;
+    var lab = m.querySelector("label");
+    if(lab && String(lab.textContent).trim() === "Tampilan") return; /* pilihan tampilan bukan saringan */
+    var isian = m.querySelector("select") || m.querySelector("input");
+    if(isian && String(isian.value || "").trim()) aktif++;
+  });
+  f.classList.add("lipat");
+  if(_filterTerbuka[layar.nama]) f.classList.add("terbuka");
+  var b = document.createElement("button");
+  b.type = "button"; b.className = "tombol-filter";
+  b.setAttribute("aria-expanded", _filterTerbuka[layar.nama] ? "true" : "false");
+  b.setAttribute("onclick","alihFilter(this)");
+  b.innerHTML = ikon("filter")+"<span>Filter</span>"+
+    (aktif ? '<span class="jumlah-filter" aria-label="'+aktif+' filter aktif">'+aktif+"</span>" : "")+
+    '<svg class="ikon-svg panah-filter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9.5 6 6 6-6"/></svg>';
+  /* Tombolnya duduk di dalam kisi tepat sesudah medan utama, jadi di
+     HP urutannya pencarian dulu, baru tombol Filter, baru saringannya.
+     Di laptop tombol ini disembunyikan CSS dan kisinya utuh. */
+  kisi.insertBefore(b, kisi.children[Array.prototype.indexOf.call(kisi.children, utama) + 1] || null);
+}
+function alihFilter(b){
+  var f = b.closest ? b.closest(".filter") : null; if(!f) return;
+  var buka = !f.classList.contains("terbuka");
+  f.classList.toggle("terbuka", buka);
+  _filterTerbuka[layar.nama] = buka;
+  b.setAttribute("aria-expanded", buka ? "true" : "false");
 }
 
 /* ---------------- Laci menu (HP), pencarian cepat, tema ---------------- */
