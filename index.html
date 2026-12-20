@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="id" data-tema="terang">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Tertib PPTK — alat kendali PPTK Puskesmas Tanjungwangi: kegiatan, RAB, checklist SPJ, kendali pagu, jadwal, dan dokumen cetak. Bekerja offline, data hanya tersimpan di browser pemakainya.">
+<meta name="theme-color" content="#07372a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tertib PPTK">
+<title>Tertib PPTK — Puskesmas Tanjungwangi</title>
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/img/logo.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="assets/css/app.css">
+<script>/* Tema dipasang sebelum halaman digambar supaya tidak berkedip. Awalnya terang; pilihan gelap tersimpan di kunci pptkTema. */
+try{if(localStorage.getItem("pptkTema")==="gelap")document.documentElement.setAttribute("data-tema","gelap");}catch(e){}</script>
+</head>
+<body>
+<a class="lewati" href="#isi">Lewati ke isi halaman</a>
+<div class="app">
+  <aside class="sidebar" id="samping" aria-label="Navigasi">
+    <div class="merek">
+      <span class="ubin" aria-hidden="true"><img src="assets/img/logo.svg" alt="" width="40" height="40"></span>
+      <div>
+        <span class="nama-app">Tertib <em>PPTK</em></span>
+        <span class="sub-app" id="merekNama">Puskesmas Tanjungwangi</span>
+      </div>
+      <button type="button" class="tutup-samping" onclick="tutupSamping()" aria-label="Tutup menu"><svg class="ikon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </div>
+    <nav id="nav" aria-label="Menu utama"></nav>
+    <div class="samping-bawah" id="sampingBawah"></div>
+  </aside>
+  <div class="area-utama">
+    <header class="topbar no-print">
+      <button type="button" class="btn-ikon btn-menu" id="btnMenu" onclick="bukaSamping()"
+              aria-label="Buka menu" aria-expanded="false" aria-controls="samping"><svg class="ikon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <div class="remah">
+        <div class="atas" id="subAtas">Puskesmas Tanjungwangi</div>
+        <div class="judul" id="judulAtas">Dashboard</div>
+      </div>
+      <div class="cari-cepat">
+        <svg class="ikon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        <input type="search" id="cariCepatInput" placeholder="Cari kegiatan, desa, PJ… lalu Enter"
+               aria-label="Cari kegiatan dengan cepat" autocomplete="off"
+               onkeydown="if(event.key==='Enter'){event.preventDefault();cariCepat(this.value);}">
+      </div>
+      <button type="button" class="btn utama" onclick="kegiatanBaru()"><svg class="ikon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg><span class="teks-btn">Kegiatan</span></button>
+      <button type="button" class="btn-ikon" onclick="unduhBackup(true)"
+              aria-label="Unduh backup JSON sekarang" title="Unduh backup JSON sekarang"><svg class="ikon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 4v10.5M7.6 10.6 12 15l4.4-4.4"/><path d="M4 19.5h16"/></svg></button>
+      <button type="button" class="btn-ikon" id="btnTema" onclick="ubahTema()"
+              aria-label="Ganti ke mode gelap" title="Mode gelap"><svg class="ikon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 14.6A8.2 8.2 0 1 1 9.4 4a6.6 6.6 0 0 0 10.6 10.6Z"/></svg></button>
+    </header>
+    <main id="isi" tabindex="-1"></main>
+  </div>
+</div>
+<div class="tirai-samping" onclick="tutupSamping()" aria-hidden="true"></div>
+<div class="tirai" id="tirai" role="dialog" aria-modal="true"><div class="modal" id="modal"></div></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="berkasImpor" accept=".json,application/json" style="display:none">
+<noscript><p style="padding:2rem;font-family:system-ui,sans-serif">Tertib PPTK butuh JavaScript untuk bekerja. Aktifkan JavaScript di browser ini, lalu muat ulang halamannya. Datanya tetap hanya tersimpan di browser ini.</p></noscript>
+<script src="assets/js/data-template.js"></script>
+<script src="assets/js/app.js"></script>
+<script src="assets/js/pwa.js"></script>
+</body>
+</html>

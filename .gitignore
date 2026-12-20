@@ -1,0 +1,14 @@
+# Sistem operasi & penyunting
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# JANGAN PERNAH ikut terunggah: data sungguhan PPTK.
+# Backup aplikasi, register SPJ, dan berkas kerja pribadi tetap di
+# perangkat pemakai — repo ini hanya berisi aplikasi dan template.
+backup-pptk-*.json
+register-spj-*.csv
+*.local.json
+data-pribadi/

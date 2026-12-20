@@ -1,0 +1,31 @@
+{
+  "name": "Tertib PPTK — Puskesmas Tanjungwangi",
+  "short_name": "Tertib PPTK",
+  "description": "Alat kendali PPTK puskesmas: kegiatan, RAB, checklist SPJ 20 dokumen, kendali pagu, jadwal, dan dokumen cetak A4. Bekerja offline; data hanya tersimpan di browser pemakainya.",
+  "lang": "id",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f3ec",
+  "theme_color": "#07372a",
+  "categories": [
+    "productivity",
+    "health",
+    "utilities"
+  ],
+  "icons": [
+    {
+      "src": "assets/img/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/img/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
