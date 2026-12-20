@@ -9,7 +9,7 @@
    Naikkan VERSI_CACHE setiap kali aset berubah; cache lama berawalan
    "tertib-pptk-" dibersihkan saat service worker baru aktif.
    ===================================================================== */
-var VERSI_CACHE = "v3.0.0";
+var VERSI_CACHE = "v3.0.1";
 var NAMA_CACHE = "tertib-pptk-" + VERSI_CACHE;
 var ASET = [
   "./",
@@ -20,6 +20,8 @@ var ASET = [
   "./assets/js/pwa.js",
   "./assets/img/logo.svg",
   "./assets/img/favicon.svg",
+  "./assets/img/icon-192.png",
+  "./assets/img/icon-512.png",
   "./manifest.webmanifest"
 ];
 

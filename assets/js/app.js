@@ -38,14 +38,88 @@ function muatData(){
     if(!mentah) return dataAwal();
     var d = JSON.parse(mentah);
     if(!d || !Array.isArray(d.kegiatan) || !Array.isArray(d.anggaran)) return dataAwal();
-    var awal = dataAwal();
-    d.pengaturan = Object.assign(awal.pengaturan, d.pengaturan || {});
-    return d;
+    return normalisasiData(d);
   }catch(e){ return dataAwal(); }
 }
+/* Data dari localStorage atau berkas impor tidak dipercaya begitu saja:
+   berkas bisa terpotong, diedit tangan, atau berasal dari versi lain.
+   Semuanya dibentuk ulang ke bentuk yang dikenal aplikasi supaya satu
+   baris rusak tidak membuat seluruh halaman kosong. Id dibatasi huruf,
+   angka, - dan _ (id masuk ke handler inline, jadi id karangan dari
+   berkas impor tidak boleh bisa menjadi kode), id ganda diganti, dan
+   tautan anggaran mengikuti id barunya. Tanggal yang tidak ada di
+   kalender dan angka negatif dikosongkan, bukan digeser atau ditebak. */
+function teksAman(v){ return typeof v === "string" ? v : (typeof v === "number" && isFinite(v) ? String(v) : ""); }
+function objekSaja(v){ return !!v && typeof v === "object" && !Array.isArray(v); }
+function idAman(v, terpakai){
+  var s = teksAman(v);
+  if(!/^[A-Za-z0-9_-]+$/.test(s) || terpakai[s]){ do{ s = uid(); }while(terpakai[s]); }
+  terpakai[s] = 1; return s;
+}
+function tanggalAman(v){ v = teksAman(v); return keTanggal(v) ? v : ""; }
+function takNegatif(v){ v = teksAman(v); return v && angka(v) < 0 ? "" : v; }
+function normalisasiData(d){
+  var hasil = dataAwal();
+  var p = objekSaja(d.pengaturan) ? d.pengaturan : {};
+  Object.keys(hasil.pengaturan).forEach(function(n){
+    if(typeof p[n] === "string" || typeof p[n] === "number") hasil.pengaturan[n] = teksAman(p[n]);
+  });
+  hasil.backupTerakhir = (typeof d.backupTerakhir === "string" &&
+    keTanggal(d.backupTerakhir.slice(0,10))) ? d.backupTerakhir : "";
+  var petaAnggaran = {}, terpakaiA = {};
+  hasil.anggaran = (Array.isArray(d.anggaran) ? d.anggaran : []).filter(objekSaja).map(function(a){
+    var lama = teksAman(a.id);
+    var baru = {id:idAman(a.id, terpakaiA), subkegiatan:teksAman(a.subkegiatan),
+      sumber:teksAman(a.sumber), kodeRekening:teksAman(a.kodeRekening),
+      pagu:takNegatif(a.pagu), catatan:teksAman(a.catatan), contoh:!!a.contoh};
+    if(lama && !petaAnggaran[lama]) petaAnggaran[lama] = baru.id;
+    return baru;
+  });
+  var terpakaiK = {};
+  hasil.kegiatan = (Array.isArray(d.kegiatan) ? d.kegiatan : []).filter(objekSaja).map(function(a){
+    var k = {id:idAman(a.id, terpakaiK)};
+    ["nama","subkegiatan","klaster","program","sumber","kodeRekening","jam","desa","lokasi",
+     "sasaran","jumlahSasaran","tujuan","output","latarBelakang","caraPelaksanaan","pj","catatan",
+     "nomorSuratTugas","penerimaKuitansi","penyedia","dasarPesanan","lapPelaksanaan","lapHasil",
+     "lapMasalah","lapTindakLanjut"].forEach(function(n){ k[n] = teksAman(a[n]); });
+    k.anggaranId = petaAnggaran[teksAman(a.anggaranId)] || "";
+    k.tanggal = tanggalAman(a.tanggal);
+    k.tanggalSuratTugas = tanggalAman(a.tanggalSuratTugas);
+    k.tanggalDiserahkan = tanggalAman(a.tanggalDiserahkan);
+    k.nilaiManual = takNegatif(a.nilaiManual);
+    k.statusManual = STATUS_MANUAL.indexOf(a.statusManual) >= 0 ? a.statusManual : "";
+    k.contoh = !!a.contoh;
+    if(teksAman(a.asal)) k.asal = teksAman(a.asal);
+    k.petugas = (Array.isArray(a.petugas) ? a.petugas : []).filter(objekSaja).map(function(x){
+      var pajak = teksAman(x.pajak);
+      if(pajak && (angka(pajak) < 0 || angka(pajak) > 100)) pajak = "";
+      return {nama:teksAman(x.nama), nip:teksAman(x.nip), jabatan:teksAman(x.jabatan),
+        peran:teksAman(x.peran), jumlah:takNegatif(x.jumlah), pajak:pajak};
+    });
+    k.rab = (Array.isArray(a.rab) ? a.rab : []).filter(objekSaja).map(function(x){
+      return {uraian:teksAman(x.uraian), volume:takNegatif(x.volume), satuan:teksAman(x.satuan),
+        harga:takNegatif(x.harga), dasar:teksAman(x.dasar)};
+    });
+    var c = Array.isArray(a.checklist) ? a.checklist : [];
+    k.checklist = DOKUMEN_SPJ.map(function(_, i){
+      var x = objekSaja(c[i]) ? c[i] : {};
+      return {status:["Belum","Ada","Tidak perlu"].indexOf(x.status) >= 0 ? x.status : "Belum",
+        catatan:teksAman(x.catatan)};
+    });
+    return k;
+  });
+  return hasil;
+}
+var _simpanGagal = false;
 function simpan(){
-  try{ localStorage.setItem(KUNCI, JSON.stringify(data)); }
-  catch(e){ toast("Gagal menyimpan ke browser. Segera unduh backup JSON."); }
+  try{ localStorage.setItem(KUNCI, JSON.stringify(data)); _simpanGagal = false; return true; }
+  catch(e){
+    /* Tandai, supaya pesan "tersimpan" dari pemanggilnya tidak menimpa
+       kabar gagal ini (lihat toast). */
+    _simpanGagal = true;
+    toast("Gagal menyimpan ke browser. Segera unduh backup JSON.");
+    return false;
+  }
 }
 function uid(){ return "id" + Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
 
@@ -57,7 +131,11 @@ function esc(s){
 }
 function angka(v){
   if(typeof v === "number") return isFinite(v) ? v : 0;
-  var n = parseFloat(String(v == null ? "" : v).replace(/[^\d,.\-]/g,"").replace(/\.(?=\d{3}(\D|$))/g,"").replace(",","."));
+  var s = String(v == null ? "" : v).replace(/[^\d,.\-]/g,"");
+  /* "0.125" dari kolom angka adalah desimal, bukan 125. Titik ribuan
+     hanya dibuang kalau di depannya ada angka selain nol tunggal. */
+  if(/^-?0\.\d+$/.test(s)) return parseFloat(s);
+  var n = parseFloat(s.replace(/\.(?=\d{3}(\D|$))/g,"").replace(",","."));
   return isFinite(n) ? n : 0;
 }
 function rp(n){
@@ -72,8 +150,10 @@ function bulanIni(){ return hariIniISO().slice(0,7); }
 function keTanggal(iso){
   if(!iso) return null;
   var b = String(iso).split("-");
-  if(b.length !== 3) return null;
-  return new Date(+b[0], +b[1]-1, +b[2]);
+  if(b.length !== 3 || !/^\d{4}$/.test(b[0]) || !/^\d{1,2}$/.test(b[1]) || !/^\d{1,2}$/.test(b[2])) return null;
+  var d = new Date(+b[0], +b[1]-1, +b[2]);
+  /* 31 Februari tidak boleh diam-diam menjadi 3 Maret. */
+  return (d.getFullYear() === +b[0] && d.getMonth() === +b[1]-1 && d.getDate() === +b[2]) ? d : null;
 }
 function fmtTanggal(iso, denganHari){
   var d = keTanggal(iso);
@@ -83,14 +163,16 @@ function fmtTanggal(iso, denganHari){
 }
 function namaBulan(ym){
   if(!ym) return "";
-  var b = ym.split("-");
+  var b = String(ym).split("-");
+  if(b.length !== 2 || !/^\d{4}$/.test(b[0]) || !(+b[1] >= 1 && +b[1] <= 12)) return "";
   return BULAN[+b[1]-1] + " " + b[0];
 }
 function titik(n){ var s=""; for(var i=0;i<(n||28);i++) s+="."; return '<span class="titik">'+s+"</span>"; }
 function atauTitik(v,n){ v = String(v==null?"":v).trim(); return v ? esc(v) : titik(n); }
 function terbilang(n){
-  n = Math.floor(Math.abs(angka(n)));
-  if(n === 0) return "nol rupiah";
+  n = Math.round(angka(n)); /* sebulat rp(), supaya angka dan hurufnya sama */
+  if(n === 0) return "Nol rupiah";
+  var negatif = n < 0; n = Math.abs(n);
   var satuan = ["","satu","dua","tiga","empat","lima","enam","tujuh","delapan","sembilan","sepuluh","sebelas"];
   function kata(x){
     if(x < 12) return satuan[x];
@@ -102,9 +184,10 @@ function terbilang(n){
     if(x < 1e6) return kata(Math.floor(x/1000)) + " ribu" + (x%1000 ? " " + kata(x%1000) : "");
     if(x < 1e9) return kata(Math.floor(x/1e6)) + " juta" + (x%1e6 ? " " + kata(x%1e6) : "");
     if(x < 1e12) return kata(Math.floor(x/1e9)) + " miliar" + (x%1e9 ? " " + kata(x%1e9) : "");
+    if(x < 1e15) return kata(Math.floor(x/1e12)) + " triliun" + (x%1e12 ? " " + kata(x%1e12) : "");
     return String(x);
   }
-  var s = kata(n) + " rupiah";
+  var s = (negatif ? "minus " : "") + kata(n) + " rupiah";
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
@@ -132,8 +215,8 @@ function progresSpj(k){
 }
 function statusSaran(k){
   var p = progresSpj(k);
+  if(p.belum.length === 0) return "Lengkap"; /* termasuk semua "Tidak perlu" */
   if(p.ada === 0) return "Belum dibuat";
-  if(p.belum.length === 0) return "Lengkap";
   return "Kurang dokumen";
 }
 function statusEfektif(k){
@@ -279,7 +362,7 @@ var JUDUL_LAYAR = {dashboard:"Dashboard", kegiatan:"Kegiatan & SPJ", formulir:"F
   detail:"Rincian kegiatan", jadwal:"Jadwal Saya", matrix:"Matrix Kegiatan",
   schedule:"Schedule Usulan", anggaran:"Anggaran & Pagu", cetak:"Cetak Dokumen",
   backup:"Backup & Data", pengaturan:"Pengaturan", panduan:"Panduan Singkat"};
-var VERSI_APP = "3.0";
+var VERSI_APP = "3.0.1";
 
 /* Umur backup dalam hari; -1 kalau belum pernah. */
 function umurBackupHari(){
@@ -398,6 +481,7 @@ function ubahTema(){
 
 var toastTimer = null;
 function toast(pesan){
+  if(_simpanGagal && String(pesan).indexOf("Gagal menyimpan") !== 0){ _simpanGagal = false; return; }
   var t = document.getElementById("toast");
   t.innerHTML = ikon("centang")+"<span>"+esc(pesan)+"</span>";
   t.classList.add("tampil");
@@ -426,6 +510,11 @@ function pilihanHtml(daftar, terpilih, kosong){
   if(terpilih && daftar.indexOf(terpilih) < 0)
     h += '<option value="'+esc(terpilih)+'" selected>'+esc(terpilih)+"</option>";
   return h;
+}
+function daftarDesa(){
+  var s = DESA.slice();
+  data.kegiatan.forEach(function(k){ if(k.desa && s.indexOf(k.desa) < 0) s.push(k.desa); });
+  return s;
 }
 function semuaProgram(){
   var s = [];
@@ -681,7 +770,7 @@ function layarDashboard(){
 
 /* ---------------- Daftar kegiatan ---------------- */
 function kegiatanTersaring(){
-  var cari = filter.cari.trim().toLowerCase();
+  var cari = filter.cari.trim().toLowerCase().replace(/\s+/g," ");
   return data.kegiatan.slice().sort(urutTanggal).filter(function(k){
     if(filter.bulan && (k.tanggal||"").slice(0,7) !== filter.bulan) return false;
     if(filter.klaster && k.klaster !== filter.klaster) return false;
@@ -696,7 +785,7 @@ function kegiatanTersaring(){
     if(filter.status && filter.status.slice(0,2) !== "__" && statusEfektif(k) !== filter.status) return false;
     if(cari){
       var teks = [k.nama,k.subkegiatan,k.klaster,k.program,k.desa,k.lokasi,k.sumber,k.kodeRekening,k.pj,k.catatan,
-        (k.petugas||[]).map(function(p){return p.nama;}).join(" ")].join(" ").toLowerCase();
+        (k.petugas||[]).map(function(p){return p.nama;}).join(" ")].join(" ").toLowerCase().replace(/\s+/g," ");
       if(teks.indexOf(cari) < 0) return false;
     }
     return true;
@@ -713,7 +802,13 @@ function ubahFilter(kunci, nilai){
 }
 function layarKegiatan(){
   var daftar = kegiatanTersaring();
-  var programPilihan = filter.klaster ? KLASTER_PROGRAM[filter.klaster] : semuaProgram();
+  var programPilihan = (filter.klaster ? (KLASTER_PROGRAM[filter.klaster] || []) : semuaProgram()).slice();
+  /* Program dari matrix dan desa gabungan dari schedule tidak ada di
+     daftar baku; tanpa ini kegiatannya tidak bisa disaring sama sekali. */
+  data.kegiatan.forEach(function(k){
+    if(k.program && (!filter.klaster || k.klaster === filter.klaster) &&
+       programPilihan.indexOf(k.program) < 0) programPilihan.push(k.program);
+  });
   var h = '<div class="kepala"><div><h1>Kegiatan &amp; SPJ</h1>'+
     '<p class="sub">Satu baris untuk satu kegiatan. Klik barisnya untuk membuka checklist 20 dokumen dan dokumen cetaknya.</p></div>'+
     '<div class="baris-tombol no-print"><button class="btn" onclick="unduhCsv()">Unduh register SPJ (CSV)</button>'+
@@ -731,7 +826,7 @@ function layarKegiatan(){
       "</select></div>"+
     '<div><label>Klaster</label><select onchange="ubahFilter(\'klaster\',this.value)">'+pilihanHtml(KLASTER,filter.klaster,"Semua klaster")+"</select></div>"+
     '<div><label>Program</label><select onchange="ubahFilter(\'program\',this.value)">'+pilihanHtml(programPilihan,filter.program,"Semua program")+"</select></div>"+
-    '<div><label>Desa</label><select onchange="ubahFilter(\'desa\',this.value)">'+pilihanHtml(DESA,filter.desa,"Semua desa")+"</select></div>"+
+    '<div><label>Desa</label><select onchange="ubahFilter(\'desa\',this.value)">'+pilihanHtml(daftarDesa(),filter.desa,"Semua desa")+"</select></div>"+
     '<div><label>Sumber dana</label><select onchange="ubahFilter(\'sumber\',this.value)">'+pilihanHtml(SUMBER,filter.sumber,"Semua sumber")+"</select></div>"+
     '</div><div class="baris-tombol" style="margin-top:.8rem"><span class="kecil">Menampilkan <strong>'+daftar.length+"</strong> dari "+data.kegiatan.length+" kegiatan · nilai "+rp(daftar.reduce(function(s,k){return s+nilaiKegiatan(k);},0))+"</span>"+
     '<button class="btn kecil-btn" onclick="saringDanKeKegiatan({})">Bersihkan filter</button></div></div>';
@@ -874,13 +969,22 @@ function simpanKegiatan(){
   if(!draf.tanggal){ toast("Tanggal kegiatan belum diisi."); document.querySelector('[name="tanggal"]').focus(); return; }
   if(!draf.desa){ toast("Desa belum dipilih."); document.querySelector('[name="desa"]').focus(); return; }
   if(!draf.sumber){ toast("Sumber dana belum dipilih — tentukan dari DPA/RBA, jangan ditebak."); document.querySelector('[name="sumber"]').focus(); return; }
+  if(draf.rab.some(function(r){ return angka(r.volume) < 0 || angka(r.harga) < 0; }) ||
+     angka(draf.nilaiManual) < 0 ||
+     draf.petugas.some(function(p){ return angka(p.jumlah) < 0; })){
+    toast("Ada angka negatif di RAB, nilai, atau transport. Periksa lagi — belanja tidak bisa minus."); return;
+  }
+  if(draf.petugas.some(function(p){
+       return String(p.pajak).trim() !== "" && (angka(p.pajak) < 0 || angka(p.pajak) > 100); })){
+    toast("Pajak harus antara 0 dan 100 persen, sesuai ketetapan bendahara."); return;
+  }
   draf.petugas = draf.petugas.filter(function(p){ return p.nama.trim() || p.peran.trim() || p.jabatan.trim(); });
   draf.rab = draf.rab.filter(function(r){ return r.uraian.trim() || angka(r.harga) > 0; });
   if(!draf.checklist || draf.checklist.length !== 20) draf.checklist = checklistKosong();
   var id = draf.id;
   if(id){
     var i = data.kegiatan.findIndex(function(k){ return k.id === id; });
-    if(i >= 0) data.kegiatan[i] = draf;
+    if(i >= 0) data.kegiatan[i] = draf; else data.kegiatan.push(draf);
   }else{
     draf.id = uid(); id = draf.id;
     data.kegiatan.push(draf);
@@ -1048,7 +1152,8 @@ function duplikatKegiatan(id){
   salinan.nama = k.nama + " (salinan)";
   salinan.checklist = checklistKosong();
   salinan.statusManual = ""; salinan.tanggalDiserahkan = "";
-  salinan.nomorSuratTugas = ""; salinan.contoh = false;
+  salinan.nomorSuratTugas = ""; salinan.tanggalSuratTugas = "";
+  salinan.contoh = false; delete salinan.asal;
   salinan.lapPelaksanaan = salinan.lapHasil = salinan.lapMasalah = salinan.lapTindakLanjut = "";
   data.kegiatan.push(salinan); simpan();
   toast("Disalin dengan checklist kosong. Ganti tanggal, desa, dan nomor surat tugasnya.");
@@ -1156,6 +1261,8 @@ function tandaiSemua(id, status){
     "Hanya lakukan ini kalau berkasnya memang sudah di tangan dan sudah diperiksa satu per satu. Checklist yang ditandai lengkap padahal berkasnya belum ada justru menghilangkan gunanya aplikasi ini.",
     "Sudah saya periksa, tandai", function(){
       var k = kegiatanById(id);
+      if(!k) return;
+      if(!k.checklist || k.checklist.length !== 20) k.checklist = checklistKosong();
       k.checklist.forEach(function(x){ if(x.status === "Belum") x.status = status; });
       simpan(); gambar();
     });
@@ -1167,7 +1274,7 @@ var filterMatrix = {cari:"",klaster:"",program:"",frekuensi:"",sumber:""};
 var filterSchedule = {cari:"",klaster:"",program:"",desa:"",tanggal:"",jenis:"",mode:"klaster"};
 var matrixTerbuka = 0;
 function unikDari(daftar,kunci){ var s=[]; daftar.forEach(function(x){ if(x[kunci]&&s.indexOf(x[kunci])<0)s.push(x[kunci]); }); return s; }
-function cocokCari(cari,kolom){ return !cari || kolom.join(" ").toLowerCase().indexOf(cari.toLowerCase())>=0; }
+function cocokCari(cari,kolom){ return !cari || kolom.join(" ").toLowerCase().replace(/\s+/g," ").indexOf(cari.trim().toLowerCase().replace(/\s+/g," "))>=0; }
 function ubahFilterTemplate(jenis,kunci,nilai){
   var f = jenis==="matrix"?filterMatrix:filterSchedule; f[kunci]=nilai;
   if(kunci==="klaster") f.program="";
@@ -1175,6 +1282,7 @@ function ubahFilterTemplate(jenis,kunci,nilai){
   if(kunci==="cari"){ var el=document.getElementById(jenis==="matrix"?"mCari":"sCari"); if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);} }
 }
 function cetakLanskap(){
+  var lama=document.getElementById("orientasiCetak"); if(lama) lama.remove();
   var st=document.createElement("style"); st.id="orientasiCetak";
   st.textContent="@media print{@page{size:A4 landscape;margin:10mm}}";
   document.head.appendChild(st); window.print();
@@ -1317,7 +1425,7 @@ function layarSchedule(){
     '<div class="lebar-2"><label for="sCari">Cari kegiatan, lokasi, tim…</label><input id="sCari" type="search" value="'+esc(f.cari)+'" oninput="ubahFilterTemplate(\'schedule\',\'cari\',this.value)" placeholder="mis. TBC, posyandu, Sukahurip"></div>'+
     '<div><label>Klaster</label><select onchange="ubahFilterTemplate(\'schedule\',\'klaster\',this.value)">'+pilihanHtml(KLASTER,f.klaster,"Semua klaster")+'</select></div>'+
     '<div><label>Program</label><select onchange="ubahFilterTemplate(\'schedule\',\'program\',this.value)">'+pilihanHtml(unikDari(sumberData,"program"),f.program,"Semua program")+'</select></div>'+
-    '<div><label>Desa</label><select onchange="ubahFilterTemplate(\'schedule\',\'desa\',this.value)">'+pilihanHtml(unikDari(SCHEDULE_USULAN,"desa"),f.desa,"Semua desa")+'</select></div>'+
+    '<div><label>Desa</label><select onchange="ubahFilterTemplate(\'schedule\',\'desa\',this.value)">'+pilihanHtml(unikDari(SCHEDULE_USULAN,"desa"),f.desa,"Semua pilihan desa")+'</select></div>'+
     '<div><label>Tanggal</label><input type="date" min="2027-01-01" max="2027-01-31" value="'+esc(f.tanggal)+'" onchange="ubahFilterTemplate(\'schedule\',\'tanggal\',this.value)"></div>'+
     '<div><label>Jenis</label><select onchange="ubahFilterTemplate(\'schedule\',\'jenis\',this.value)"><option value="">Bertanggal + layanan tetap</option><option value="bertanggal"'+(f.jenis==="bertanggal"?" selected":"")+'>Hanya bertanggal</option><option value="tetap"'+(f.jenis==="tetap"?" selected":"")+'>Hanya tiap hari kerja</option></select></div>'+
     '<div><label>Tampilan</label><select onchange="ubahFilterTemplate(\'schedule\',\'mode\',this.value)"><option value="klaster"'+(f.mode==="klaster"?" selected":"")+'>Per klaster &amp; program</option><option value="tanggal"'+(f.mode==="tanggal"?" selected":"")+'>Per tanggal</option></select></div>'+
@@ -1359,7 +1467,7 @@ function layarJadwal(){
     '<div class="filter no-print"><div class="kisi kisi-3">'+
     '<div><label>Bulan</label><input type="month" value="'+esc(filterJadwal.bulan)+'" onchange="filterJadwal.bulan=this.value;gambar()"></div>'+
     '<div><label>Klaster</label><select onchange="filterJadwal.klaster=this.value;gambar()">'+pilihanHtml(KLASTER,filterJadwal.klaster,"Semua klaster")+"</select></div>"+
-    '<div><label>Desa</label><select onchange="filterJadwal.desa=this.value;gambar()">'+pilihanHtml(DESA,filterJadwal.desa,"Semua desa")+"</select></div>"+
+    '<div><label>Desa</label><select onchange="filterJadwal.desa=this.value;gambar()">'+pilihanHtml(daftarDesa(),filterJadwal.desa,"Semua desa")+"</select></div>"+
     '</div><p class="kecil" style="margin:.7rem 0 0">'+daftar.length+" kegiatan · nilai "+rp(daftar.reduce(function(s,k){return s+nilaiKegiatan(k);},0))+
     " · "+daftar.filter(terlambat).length+" SPJ terlambat</p></div>";
 
@@ -1418,7 +1526,7 @@ function simpanAnggaran(){
   if(angka(a.pagu) <= 0){ toast("Pagunya belum diisi. Salin angkanya dari DPA/RBA."); return; }
   if(a.id){
     var i = data.anggaran.findIndex(function(x){ return x.id === a.id; });
-    if(i >= 0) data.anggaran[i] = a;
+    if(i >= 0) data.anggaran[i] = a; else data.anggaran.push(a);
     /* Kegiatan yang tertaut mengikuti nama dan sumber yang baru. */
     data.kegiatan.forEach(function(k){
       if(k.anggaranId === a.id){ k.subkegiatan = a.subkegiatan; k.sumber = a.sumber; if(a.kodeRekening) k.kodeRekening = a.kodeRekening; }
@@ -1430,6 +1538,7 @@ function simpanAnggaran(){
 }
 function hapusAnggaran(id){
   var a = anggaranById(id);
+  if(!a) return;
   var terkait = data.kegiatan.filter(function(k){ return k.anggaranId === id; });
   konfirmasi("Hapus baris anggaran ini?",
     "<strong>"+esc(a.subkegiatan)+"</strong> ("+esc(a.sumber)+", pagu "+rp(a.pagu)+") akan dihapus."+
@@ -1464,11 +1573,15 @@ function layarAnggaran(){
       '<button class="btn utama" onclick="anggaranBaru()">'+ikon("tambah")+' Tambah baris pertama</button><button class="btn" onclick="muatContoh()">Muat contoh</button>');
   }
 
-  SUMBER.forEach(function(sumber){
+  /* Sumber dari berkas impor yang tidak ada di daftar baku tetap
+     ditampilkan, kalau tidak barisnya hilang dari pandangan. */
+  var sumberSemua = SUMBER.slice();
+  data.anggaran.forEach(function(a){ if(sumberSemua.indexOf(a.sumber) < 0) sumberSemua.push(a.sumber); });
+  sumberSemua.forEach(function(sumber){
     var baris = data.anggaran.filter(function(a){ return a.sumber === sumber; });
     if(!baris.length) return;
     var totPagu = 0, totNilai = 0;
-    h += '<div class="kartu"><h2>'+esc(sumber)+'</h2><table class="responsif"><thead><tr>'+
+    h += '<div class="kartu"><h2>'+esc(sumber || "Sumber dana belum diisi")+'</h2><table class="responsif"><thead><tr>'+
       '<th>Subkegiatan</th><th class="kanan">Pagu</th><th class="kanan">Terpakai</th><th class="kanan">Sisa</th><th>Serapan</th><th class="no-print"></th></tr></thead><tbody>'+
       baris.map(function(a){
         var r = realisasiAnggaran(a);
@@ -1486,7 +1599,7 @@ function layarAnggaran(){
           '<td class="no-print" style="white-space:nowrap"><button class="btn kecil-btn" onclick="anggaranEdit(\''+a.id+'\')">Ubah</button> '+
             '<button class="btn kecil-btn bahaya" onclick="hapusAnggaran(\''+a.id+'\')">Hapus</button></td></tr>';
       }).join("")+
-      '</tbody><tfoot><tr><td><strong>Jumlah '+esc(sumber)+'</strong></td><td class="kanan"><strong>'+rp(totPagu)+'</strong></td>'+
+      '</tbody><tfoot><tr><td><strong>Jumlah '+esc(sumber || "tanpa sumber")+'</strong></td><td class="kanan"><strong>'+rp(totPagu)+'</strong></td>'+
       '<td class="kanan"><strong>'+rp(totNilai)+'</strong></td><td class="kanan"><strong class="'+(totPagu-totNilai<0?"merah":"")+'">'+rp(totPagu-totNilai)+"</strong></td><td></td><td></td></tr></tfoot></table></div>";
   });
 
@@ -1595,7 +1708,7 @@ function infoKegiatan(k, tambahan){
   return infoHtml(dasar.concat(tambahan || []));
 }
 function tabelRabHtml(k){
-  var baris = (k.rab||[]).filter(function(r){ return r.uraian; });
+  var baris = (k.rab||[]).filter(function(r){ return r.uraian || angka(r.harga) || angka(r.volume); });
   var isi = baris.length ? baris.map(function(r,i){
       return "<tr><td style=\"text-align:center\">"+(i+1)+"</td><td>"+esc(r.uraian)+"</td>"+
         '<td style="text-align:center">'+esc(r.volume||"")+'</td><td style="text-align:center">'+esc(r.satuan||"")+"</td>"+
@@ -1809,15 +1922,23 @@ function unduhBerkas(nama, isi, jenis){
   setTimeout(function(){ URL.revokeObjectURL(url); }, 1500);
 }
 function unduhBackup(tanpaGambarUlang){
-  data.backupTerakhir = new Date().toISOString();
+  /* Tanggal lokal, bukan toISOString(): backup pukul 05.00 WIB
+     jangan tercatat sebagai kemarin (UTC). */
+  data.backupTerakhir = hariIniISO();
   simpan();
   unduhBerkas("backup-pptk-tanjungwangi-"+hariIniISO()+".json",
     JSON.stringify(data, null, 2), "application/json");
   if(tanpaGambarUlang) gambarNav(); else gambar();
+  _simpanGagal = false; /* berkasnya tetap terunduh walau browser menolak menyimpan */
   toast("Backup JSON terunduh. Simpan salinannya di flashdisk atau Google Drive.");
 }
 function unduhCsv(){
-  function sel(v){ return '"'+String(v==null?"":v).replace(/"/g,'""')+'"'; }
+  function sel(v){
+    var s = String(v==null?"":v);
+    /* Sel teks yang diawali = + - @ dibaca Excel sebagai rumus. */
+    if(typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return '"'+s.replace(/"/g,'""')+'"';
+  }
   var kepala = ["Tanggal kegiatan","Hari","Jam","Desa","Klaster","Program","Kegiatan","Subkegiatan",
     "Sumber dana","Kode rekening","Nilai (Rp)","Dokumen ada","Dokumen diperlukan","Kelengkapan (%)",
     "Status SPJ","Hari kerja lewat","Tanggal diserahkan","Penanggung jawab","Kekurangan / catatan"];
@@ -1850,9 +1971,7 @@ document.getElementById("berkasImpor").addEventListener("change", function(e){
       "Data yang sekarang ada di laptop ini ("+data.kegiatan.length+" kegiatan) akan <strong>diganti seluruhnya</strong>, bukan digabung. "+
       "Kalau ragu, unduh backup data sekarang dulu sebelum melanjutkan.",
       "Ya, ganti seluruhnya", function(){
-        var awal = dataAwal();
-        baru.pengaturan = Object.assign(awal.pengaturan, baru.pengaturan || {});
-        data = baru;
+        data = normalisasiData(baru);
         simpan(); ke("dashboard");
         toast("Backup dipulihkan: "+data.kegiatan.length+" kegiatan.");
       }, true);
@@ -2037,7 +2156,7 @@ document.addEventListener("keydown", function(e){
 var LOGIN_GARAM = "921a445da581c4dde766d58fb55ae6c9";
 var LOGIN_HASH = "0a8814d72136ff8e448bd7c466cfbd9c18413f8806291f062c766c79d8822287";
 var SESI_KUNCI = "pptkSesiLogin", BATAS_DIAM = 30*60*1000;
-var _gagalLogin = 0, _diamSejak = Date.now(), _sudahDiperingatkan = false;
+var _gagalLogin = 0, _diamSejak = Date.now(), _sudahDiperingatkan = false, _kunciSampai = 0;
 
 /* SHA-256 mandiri (supaya jalan juga di file:// tanpa crypto.subtle) */
 function sha256Hex(ascii){
@@ -2096,16 +2215,26 @@ function kredensialBenar(pengguna, sandi){
   for(var i=0;i<h.length && i<LOGIN_HASH.length;i++) beda |= h.charCodeAt(i) ^ LOGIN_HASH.charCodeAt(i);
   return beda === 0;
 }
-function sesiAktif(){
+function sesiTerakhir(){
   try{
     var s = JSON.parse(sessionStorage.getItem(SESI_KUNCI)||"null");
-    return !!(s && s.ok && Date.now()-s.terakhir < BATAS_DIAM);
-  }catch(e){ return false; }
+    if(!s || !s.ok || typeof s.terakhir !== "number") return 0;
+    var umur = Date.now() - s.terakhir;
+    return (umur >= 0 && umur < BATAS_DIAM) ? s.terakhir : 0;
+  }catch(e){ return 0; }
 }
+function sesiAktif(){ return !!sesiTerakhir(); }
 function catatSesi(){ try{ sessionStorage.setItem(SESI_KUNCI, JSON.stringify({ok:true,terakhir:Date.now()})); }catch(e){} }
 function keluarLogin(pesan){
   try{ sessionStorage.removeItem(SESI_KUNCI); }catch(e){}
-  var isi=document.getElementById("isi"); if(isi) isi.innerHTML="";
+  /* Bersihkan semuanya, bukan hanya isinya: modal yang sedang terbuka
+     dan toast berada di atas layar login, dan nav memuat hitungan data. */
+  ["isi","nav","sampingBawah","modal","toast"].forEach(function(id){
+    var el=document.getElementById(id); if(el){ el.innerHTML=""; el.classList.remove("tampil"); }
+  });
+  var tirai=document.getElementById("tirai"); if(tirai) tirai.classList.remove("tampil");
+  var cari=document.getElementById("cariCepatInput"); if(cari) cari.value="";
+  aksiKonfirmasi=null; tutupSamping();
   tampilLogin(pesan||"");
 }
 function pasangTombolKeluar(){
@@ -2118,10 +2247,12 @@ function pasangTombolKeluar(){
   b.onclick=function(){ keluarLogin("Sudah keluar. Aplikasi terkunci."); };
   bar.appendChild(b);
 }
-function mulaiAplikasi(){
+function mulaiAplikasi(diamSejak){
   document.body.classList.remove("terkunci");
   var l=document.getElementById("layarLogin"); if(l) l.remove();
-  pasangTombolKeluar(); _diamSejak=Date.now(); _sudahDiperingatkan=false;
+  /* Muat ulang tidak memperpanjang diam: hitungannya dari aktivitas
+     terakhir sesi, bukan dari halaman dibuka lagi. */
+  pasangTombolKeluar(); _diamSejak=diamSejak||Date.now(); _sudahDiperingatkan=false;
   gambar();
 }
 function tampilLogin(pesan){
@@ -2161,11 +2292,13 @@ function tampilLogin(pesan){
   lihat.onclick=function(){
     var buka=sandi.type==="password"; sandi.type=buka?"text":"password";
     lihat.setAttribute("aria-label", buka?"Sembunyikan kata sandi":"Tampilkan kata sandi");
+    lihat.title=buka?"Sembunyikan kata sandi":"Tampilkan kata sandi";
     sandi.focus();
   };
   d.querySelector("#formLogin").addEventListener("submit", function(e){
     e.preventDefault();
     var galat=d.querySelector("#galatLogin"), btn=d.querySelector("#btnLogin");
+    if(Date.now() < _kunciSampai) return; /* jeda berlaku juga untuk Enter */
     if(kredensialBenar(d.querySelector("#loginPengguna").value, sandi.value)){
       _gagalLogin=0; catatSesi(); mulaiAplikasi(); return;
     }
@@ -2174,8 +2307,8 @@ function tampilLogin(pesan){
     if(_gagalLogin>=3){
       var detik=Math.min(30*Math.pow(2,_gagalLogin-3),300);
       galat.textContent="Nama pengguna atau kata sandi belum tepat. Coba lagi dalam "+detik+" detik.";
-      btn.disabled=true;
-      setTimeout(function(){ btn.disabled=false; galat.textContent="Silakan coba lagi."; }, detik*1000);
+      btn.disabled=true; _kunciSampai=Date.now()+detik*1000;
+      setTimeout(function(){ btn.disabled=false; _kunciSampai=0; galat.textContent="Silakan coba lagi."; }, detik*1000);
     } else {
       galat.textContent="Nama pengguna atau kata sandi belum tepat.";
     }
@@ -2199,4 +2332,5 @@ setInterval(function(){
   }
 },15000);
 
-if(sesiAktif()){ _diamSejak=Date.now(); mulaiAplikasi(); } else tampilLogin("");
+var _terakhirSesi = sesiTerakhir();
+if(_terakhirSesi) mulaiAplikasi(_terakhirSesi); else tampilLogin("");
