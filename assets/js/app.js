@@ -279,7 +279,7 @@ var JUDUL_LAYAR = {dashboard:"Dashboard", kegiatan:"Kegiatan & SPJ", formulir:"F
   detail:"Rincian kegiatan", jadwal:"Jadwal Saya", matrix:"Matrix Kegiatan",
   schedule:"Schedule Usulan", anggaran:"Anggaran & Pagu", cetak:"Cetak Dokumen",
   backup:"Backup & Data", pengaturan:"Pengaturan", panduan:"Panduan Singkat"};
-var VERSI_APP = "2.0";
+var VERSI_APP = "3.0";
 
 /* Umur backup dalam hari; -1 kalau belum pernah. */
 function umurBackupHari(){
@@ -333,6 +333,7 @@ function gambar(){
     backup:layarBackup, pengaturan:layarPengaturan, panduan:layarPanduan}[layar.nama];
   isi.innerHTML = f ? f() : layarDashboard();
   polesTampilan(isi);
+  if(isi.classList){ isi.classList.remove("masuk"); void isi.offsetWidth; isi.classList.add("masuk"); }
 }
 /* Sentuhan akhir yang sama untuk semua layar, supaya tiap layar tidak
    perlu mengulanginya: tabel panjang masuk wadah bergulir dengan kepala
@@ -504,26 +505,29 @@ function layarDashboard(){
 
   /* ---- Angka kunci (semuanya bisa diklik menuju daftarnya) ---- */
   var nilaiBulan = bulanIniList.reduce(function(s,k){ return s+nilaiKegiatan(k); },0);
-  function kpi(kelas, chip, namaIkon, label, angkaKpi, ket, klik){
+  function kpi(kelas, chip, namaIkon, label, angkaKpi, ket, klik, persen){
     return '<button type="button" class="kartu-angka '+kelas+'" onclick="'+klik+'">'+
       '<span class="kepala-kpi"><span class="chip-ikon '+chip+'">'+ikon(namaIkon)+"</span>"+
       '<span class="label">'+label+"</span></span>"+
       '<span class="angka">'+angkaKpi+"</span>"+
-      '<span class="ket">'+ket+"</span></button>";
+      '<span class="ket">'+ket+"</span>"+
+      (typeof persen === "number" && isFinite(persen)
+        ? '<span class="kpi-batang" aria-hidden="true"><i style="width:'+Math.max(0,Math.min(100,Math.round(persen)))+'%"></i></span>' : "")+
+      "</button>";
   }
   h += '<div class="kisi kisi-4" style="margin-bottom:1.1rem">'+
     kpi("","","kalender","Kegiatan "+esc(namaBulan(bulanDashboard)), bulanIniList.length,
       "Nilai "+rp(nilaiBulan)+" · klik untuk melihat daftarnya",
-      "saringDanKeKegiatan({bulan:bulanDashboard})")+
+      "saringDanKeKegiatan({bulan:bulanDashboard})", semua.length ? bulanIniList.length/semua.length*100 : 0)+
     kpi("hati","kuning","clipboard","SPJ belum lengkap", belumLengkap.length,
       "Belum dibuat, kurang dokumen, atau bermasalah",
-      "saringDanKeKegiatan({status:'__belum'})")+
+      "saringDanKeKegiatan({status:'__belum'})", semua.length ? belumLengkap.length/semua.length*100 : 0)+
     kpi("awas","merah-chip","jam","SPJ terlambat", telat.length,
       "Kegiatan lewat lebih dari 5 hari kerja, berkas belum diserahkan",
-      "saringDanKeKegiatan({status:'__terlambat'})")+
+      "saringDanKeKegiatan({status:'__terlambat'})", semua.length ? telat.length/semua.length*100 : 0)+
     kpi("","emas","anggaran","Baris anggaran", data.anggaran.length,
       paguLewat.length ? '<span class="merah">'+paguLewat.length+" melewati pagu</span>" : "Tidak ada yang melewati pagu",
-      "ke('anggaran')")+
+      "ke('anggaran')", data.anggaran.length ? paguLewat.length/data.anggaran.length*100 : 0)+
     "</div>";
 
   /* ---- Perlu perhatian: satu panel, bukan tumpukan kotak ---- */
@@ -2123,12 +2127,24 @@ function mulaiAplikasi(){
 function tampilLogin(pesan){
   document.body.classList.add("terkunci");
   if(document.getElementById("layarLogin")) return;
-  var logo=document.querySelector(".merek img");
+  var ubin=document.querySelector(".merek .ubin");
+  var logoHtml=ubin ? ubin.innerHTML.replace(/perisai/g,"perisaiLogin").replace(/kertas/g,"kertasLogin") : "";
   var d=document.createElement("div"); d.id="layarLogin"; d.className="layar-login";
-  d.innerHTML='<div class="kartu-login" role="dialog" aria-modal="true" aria-labelledby="judulLogin">'+
-    (logo?'<img class="logo-login" alt="" src="'+logo.getAttribute("src")+'">':"")+
-    '<h1 id="judulLogin">Tertib <em>PPTK</em></h1><p class="sub-login">Puskesmas Tanjungwangi</p>'+
-    '<p class="salam-login">Masuk untuk melanjutkan tertib administrasi hari ini.</p>'+
+  d.innerHTML='<div class="login-belah">'+
+    '<section class="login-identitas" aria-hidden="true">'+
+    '<div class="login-merek"><span class="ubin">'+logoHtml+'</span><div><strong>Tertib <em>PPTK</em></strong><span>Puskesmas Tanjungwangi</span></div></div>'+
+    '<div><h2>Berkas tertib,<br>kepala tenang.</h2>'+
+    '<p class="janji">Kegiatan, SPJ, dan pagu anggaran dalam satu tempat — bekerja offline, datanya hanya di perangkat ini.</p></div>'+
+    '<div class="login-fitur">'+
+    '<div><b>108</b><span>kegiatan dalam matrix lima klaster</span></div>'+
+    '<div><b>152</b><span>baris schedule detail per program</span></div>'+
+    '<div><b>20</b><span>dokumen checklist tiap SPJ</span></div>'+
+    '<div><b>10</b><span>dokumen siap cetak dari KAK sampai tanda terima</span></div>'+
+    '</div></section>'+
+    '<div class="kartu-login" role="dialog" aria-modal="true" aria-labelledby="judulLogin">'+
+    '<p class="sub-login">Selamat datang kembali</p>'+
+    '<h1 id="judulLogin">Masuk</h1>'+
+    '<p class="salam-login">Lanjutkan tertib administrasi hari ini.</p>'+
     (pesan?'<p class="pesan-login" role="status"></p>':"")+
     '<form id="formLogin" autocomplete="off">'+
     '<label for="loginPengguna">Nama pengguna</label>'+
@@ -2137,8 +2153,8 @@ function tampilLogin(pesan){
     '<div class="sandi-bungkus"><input id="loginSandi" name="sandi" type="password" autocomplete="current-password" required>'+
     '<button type="button" class="btn-ikon lihat-sandi" aria-label="Tampilkan kata sandi" title="Tampilkan kata sandi"><svg class="ikon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>'+
     '<p class="galat-login" id="galatLogin" role="alert" hidden></p>'+
-    '<button class="btn utama tombol-login" id="btnLogin" type="submit">Masuk</button></form>'+
-    '<p class="catatan-login">Data tetap tersimpan hanya di browser perangkat ini.</p></div>';
+    '<button class="btn utama tombol-login" id="btnLogin" type="submit">Masuk ke aplikasi</button></form>'+
+    '<p class="catatan-login">Data tetap tersimpan hanya di browser perangkat ini.</p></div></div>';
   document.body.appendChild(d);
   if(pesan){ var p=d.querySelector(".pesan-login"); if(p) p.textContent=pesan; }
   var sandi=d.querySelector("#loginSandi"), lihat=d.querySelector(".lihat-sandi");
