@@ -511,3 +511,33 @@ select.st-belum{background:var(--kuning-muda);border-color:var(--kuning-garis);f
   padding:.7rem 1.1rem;border-radius:0 0 12px 0;font-weight:700}
 .lewati:focus{left:0}
 @media print{.lewati{display:none!important}}
+
+/* Layar login lokal */
+body.terkunci .app, body.terkunci .tirai-samping, body.terkunci .lewati{display:none!important}
+.layar-login{min-height:100dvh;display:grid;place-items:center;padding:1.25rem;
+  background:radial-gradient(900px 500px at 15% 0%,rgba(216,180,90,.18),transparent 60%),
+  radial-gradient(800px 500px at 100% 100%,rgba(14,122,109,.22),transparent 55%),
+  linear-gradient(150deg,var(--hijau-dalam),var(--hijau-tua) 55%,#0a4a38)}
+.kartu-login{width:min(400px,100%);background:var(--kartu);color:var(--teks);border:1px solid var(--garis);
+  border-radius:20px;box-shadow:var(--bayang-angkat);padding:2rem 1.8rem 1.5rem;text-align:center}
+.logo-login{width:72px;height:72px}
+.kartu-login h1{margin:.6rem 0 0;font-size:1.7rem;letter-spacing:-.02em}
+.kartu-login h1 em{font-style:normal;color:var(--teal)}
+.sub-login{margin:.1rem 0 0;color:var(--emas);font-weight:650;font-size:.86rem;letter-spacing:.08em;text-transform:uppercase}
+.salam-login{color:var(--redup);margin:1rem 0 1.2rem;font-size:.95rem}
+.kartu-login form{text-align:left;display:grid;gap:.45rem}
+.kartu-login label{font-weight:650;font-size:.9rem;margin-top:.45rem}
+.kartu-login input{width:100%;padding:.72rem .85rem;border:1px solid var(--garis-kuat);border-radius:var(--radius-kecil);
+  background:var(--isian);color:var(--teks)}
+.kartu-login input:focus{outline:2px solid var(--fokus);outline-offset:1px;border-color:var(--fokus)}
+.sandi-bungkus{position:relative}
+.sandi-bungkus input{padding-right:3rem}
+.lihat-sandi{position:absolute;right:.3rem;top:50%;transform:translateY(-50%)}
+.tombol-login{width:100%;justify-content:center;margin-top:1rem;padding:.78rem;font-size:1rem}
+.tombol-login:disabled{opacity:.55;cursor:not-allowed}
+.galat-login{background:var(--merah-muda);border:1px solid var(--merah-garis);color:var(--merah);
+  border-radius:var(--radius-kecil);padding:.6rem .75rem;font-size:.9rem;margin:.6rem 0 0}
+.pesan-login{background:var(--hijau-muda);border:1px solid var(--hijau-garis);border-radius:var(--radius-kecil);
+  padding:.6rem .75rem;font-size:.9rem}
+.catatan-login{color:var(--redup);font-size:.82rem;margin:1.1rem 0 0}
+@media print{.layar-login{display:none!important}}

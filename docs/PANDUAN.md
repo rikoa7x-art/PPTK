@@ -106,3 +106,7 @@ Ini alat kendali PPTK, bukan sistem keuangan resmi dan bukan aplikasi resmi
 Dinas Kesehatan atau Kementerian Kesehatan. SIPD, aplikasi BOK, DPA/RBA,
 juknis, dan catatan bendahara tetap yang berlaku. Periksa setiap dokumen
 sebelum ditandatangani.
+
+## Masuk dan keluar
+
+Masukkan nama pengguna dan kata sandi yang diberikan pengelola aplikasi. Tombol keluar ada di bilah atas; aplikasi juga terkunci sendiri sesudah 30 menit tidak dipakai, dan meminta masuk lagi bila tab ditutup. Login ini gembok tampilan lokal, bukan keamanan server, jadi kunci laptop tetap penting. Data tetap di browser perangkat ini.

@@ -250,3 +250,7 @@ bisa menjadi bukti bebannya, bukan sekadar keluhan.
 diubah, dan disesuaikan untuk puskesmas lain — ganti nama desa, klaster, dan
 template-nya di `assets/js/data-template.js`, dan sesuaikan format dokumennya
 dengan juknis setempat.
+
+## Layar login
+
+Aplikasi dibuka dengan layar login lokal, sesi berakhir saat tab ditutup, dan aplikasi terkunci otomatis sesudah 30 menit tidak aktif. Jujur saja: login ini **gembok tampilan di perangkat**, bukan keamanan server — aplikasi ini tidak punya server, dan kodenya dapat dibaca siapa pun. Perlindungan sungguhannya tetap kunci laptop/HP pemakai. Data kegiatan tetap hanya di localStorage browser perangkat itu dan tidak pernah dikirim ke GitHub.

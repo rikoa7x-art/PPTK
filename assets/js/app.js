@@ -2026,4 +2026,161 @@ terapkanTema(temaSekarang());
 document.addEventListener("keydown", function(e){
   if(e.key === "Escape"){ tutupSamping(); tutupModal(); }
 });
-gambar();
+
+/* ---------------- Login lokal ----------------
+   Gembok tampilan di perangkat ini, bukan keamanan server.
+   Yang disimpan di kode hanya hash SHA-256 bergaram, bukan kata sandi. */
+var LOGIN_GARAM = "921a445da581c4dde766d58fb55ae6c9";
+var LOGIN_HASH = "0a8814d72136ff8e448bd7c466cfbd9c18413f8806291f062c766c79d8822287";
+var SESI_KUNCI = "pptkSesiLogin", BATAS_DIAM = 30*60*1000;
+var _gagalLogin = 0, _diamSejak = Date.now(), _sudahDiperingatkan = false;
+
+/* SHA-256 mandiri (supaya jalan juga di file:// tanpa crypto.subtle) */
+function sha256Hex(ascii){
+  function rr(v,a){return (v>>>a)|(v<<(32-a));}
+  var maxWord=Math.pow(2,32), result="";
+  var words=[], asciiBitLength=ascii.length*8;
+  var hash=sha256Hex.h=sha256Hex.h||[], k=sha256Hex.k=sha256Hex.k||[];
+  var primeCounter=k.length, isComposite={};
+  for(var candidate=2; primeCounter<64; candidate++){
+    if(!isComposite[candidate]){
+      for(var i=0;i<313;i+=candidate) isComposite[i]=candidate;
+      hash[primeCounter]=(Math.pow(candidate,.5)*maxWord)|0;
+      k[primeCounter++]=(Math.pow(candidate,1/3)*maxWord)|0;
+    }
+  }
+  ascii+="\x80";
+  while(ascii.length%64-56) ascii+="\x00";
+  for(var i=0;i<ascii.length;i++){
+    var j=ascii.charCodeAt(i); if(j>>8) return "";
+    words[i>>2]|=j<<((3-i)%4)*8;
+  }
+  words[words.length]=(asciiBitLength/maxWord)|0;
+  words[words.length]=asciiBitLength;
+  for(var j=0;j<words.length;){
+    var w=words.slice(j,j+=16), oldHash=hash;
+    hash=hash.slice(0,8);
+    for(var i=0;i<64;i++){
+      var w15=w[i-15], w2=w[i-2];
+      var a=hash[0], e=hash[4];
+      var temp1=hash[7]
+        +(rr(e,6)^rr(e,11)^rr(e,25))
+        +((e&hash[5])^((~e)&hash[6]))
+        +k[i]
+        +(w[i]=(i<16)?w[i]:(w[i-16]
+          +(rr(w15,7)^rr(w15,18)^(w15>>>3))
+          +w[i-7]
+          +(rr(w2,17)^rr(w2,19)^(w2>>>10)))|0);
+      var temp2=(rr(a,2)^rr(a,13)^rr(a,22))+((a&hash[1])^(a&hash[2])^(hash[1]&hash[2]));
+      hash=[(temp1+temp2)|0].concat(hash);
+      hash[4]=(hash[4]+temp1)|0;
+    }
+    for(var i=0;i<8;i++) hash[i]=(hash[i]+oldHash[i])|0;
+  }
+  for(var i=0;i<8;i++){
+    for(var j=3;j+1;j--){
+      var b=(hash[i]>>(j*8))&255;
+      result+=((b<16)?0:"")+b.toString(16);
+    }
+  }
+  return result;
+}
+function keUtf8(s){ return unescape(encodeURIComponent(s)); }
+function kredensialBenar(pengguna, sandi){
+  var h = sha256Hex(keUtf8(LOGIN_GARAM+":"+String(pengguna||"").trim().toLowerCase()+":"+String(sandi||"")));
+  var beda = h.length ^ LOGIN_HASH.length;
+  for(var i=0;i<h.length && i<LOGIN_HASH.length;i++) beda |= h.charCodeAt(i) ^ LOGIN_HASH.charCodeAt(i);
+  return beda === 0;
+}
+function sesiAktif(){
+  try{
+    var s = JSON.parse(sessionStorage.getItem(SESI_KUNCI)||"null");
+    return !!(s && s.ok && Date.now()-s.terakhir < BATAS_DIAM);
+  }catch(e){ return false; }
+}
+function catatSesi(){ try{ sessionStorage.setItem(SESI_KUNCI, JSON.stringify({ok:true,terakhir:Date.now()})); }catch(e){} }
+function keluarLogin(pesan){
+  try{ sessionStorage.removeItem(SESI_KUNCI); }catch(e){}
+  var isi=document.getElementById("isi"); if(isi) isi.innerHTML="";
+  tampilLogin(pesan||"");
+}
+function pasangTombolKeluar(){
+  if(document.getElementById("btnKeluar")) return;
+  var bar=document.querySelector(".topbar"); if(!bar) return;
+  var b=document.createElement("button");
+  b.type="button"; b.id="btnKeluar"; b.className="btn-ikon";
+  b.setAttribute("aria-label","Keluar dan kunci aplikasi"); b.title="Keluar";
+  b.innerHTML='<svg class="ikon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3M16 8l4 4-4 4M20 12H9"/></svg>';
+  b.onclick=function(){ keluarLogin("Sudah keluar. Aplikasi terkunci."); };
+  bar.appendChild(b);
+}
+function mulaiAplikasi(){
+  document.body.classList.remove("terkunci");
+  var l=document.getElementById("layarLogin"); if(l) l.remove();
+  pasangTombolKeluar(); _diamSejak=Date.now(); _sudahDiperingatkan=false;
+  gambar();
+}
+function tampilLogin(pesan){
+  document.body.classList.add("terkunci");
+  if(document.getElementById("layarLogin")) return;
+  var logo=document.querySelector(".merek img");
+  var d=document.createElement("div"); d.id="layarLogin"; d.className="layar-login";
+  d.innerHTML='<div class="kartu-login" role="dialog" aria-modal="true" aria-labelledby="judulLogin">'+
+    (logo?'<img class="logo-login" alt="" src="'+logo.getAttribute("src")+'">':"")+
+    '<h1 id="judulLogin">Tertib <em>PPTK</em></h1><p class="sub-login">Puskesmas Tanjungwangi</p>'+
+    '<p class="salam-login">Masuk untuk melanjutkan tertib administrasi hari ini.</p>'+
+    (pesan?'<p class="pesan-login" role="status"></p>':"")+
+    '<form id="formLogin" autocomplete="off">'+
+    '<label for="loginPengguna">Nama pengguna</label>'+
+    '<input id="loginPengguna" name="pengguna" type="text" autocomplete="username" required>'+
+    '<label for="loginSandi">Kata sandi</label>'+
+    '<div class="sandi-bungkus"><input id="loginSandi" name="sandi" type="password" autocomplete="current-password" required>'+
+    '<button type="button" class="btn-ikon lihat-sandi" aria-label="Tampilkan kata sandi" title="Tampilkan kata sandi"><svg class="ikon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>'+
+    '<p class="galat-login" id="galatLogin" role="alert" hidden></p>'+
+    '<button class="btn utama tombol-login" id="btnLogin" type="submit">Masuk</button></form>'+
+    '<p class="catatan-login">Data tetap tersimpan hanya di browser perangkat ini.</p></div>';
+  document.body.appendChild(d);
+  if(pesan){ var p=d.querySelector(".pesan-login"); if(p) p.textContent=pesan; }
+  var sandi=d.querySelector("#loginSandi"), lihat=d.querySelector(".lihat-sandi");
+  lihat.onclick=function(){
+    var buka=sandi.type==="password"; sandi.type=buka?"text":"password";
+    lihat.setAttribute("aria-label", buka?"Sembunyikan kata sandi":"Tampilkan kata sandi");
+    sandi.focus();
+  };
+  d.querySelector("#formLogin").addEventListener("submit", function(e){
+    e.preventDefault();
+    var galat=d.querySelector("#galatLogin"), btn=d.querySelector("#btnLogin");
+    if(kredensialBenar(d.querySelector("#loginPengguna").value, sandi.value)){
+      _gagalLogin=0; catatSesi(); mulaiAplikasi(); return;
+    }
+    _gagalLogin++; sandi.value="";
+    galat.hidden=false;
+    if(_gagalLogin>=3){
+      var detik=Math.min(30*Math.pow(2,_gagalLogin-3),300);
+      galat.textContent="Nama pengguna atau kata sandi belum tepat. Coba lagi dalam "+detik+" detik.";
+      btn.disabled=true;
+      setTimeout(function(){ btn.disabled=false; galat.textContent="Silakan coba lagi."; }, detik*1000);
+    } else {
+      galat.textContent="Nama pengguna atau kata sandi belum tepat.";
+    }
+    sandi.focus();
+  });
+  setTimeout(function(){ var u=d.querySelector("#loginPengguna"); if(u) u.focus(); },50);
+}
+["click","keydown","touchstart"].forEach(function(n){
+  document.addEventListener(n, function(){
+    if(document.body.classList.contains("terkunci")) return;
+    _diamSejak=Date.now(); _sudahDiperingatkan=false; catatSesi();
+  }, true);
+});
+setInterval(function(){
+  if(document.body.classList.contains("terkunci")) return;
+  var diam=Date.now()-_diamSejak;
+  if(diam>=BATAS_DIAM) keluarLogin("Terkunci otomatis sesudah 30 menit tidak aktif.");
+  else if(diam>=BATAS_DIAM-2*60*1000 && !_sudahDiperingatkan){
+    _sudahDiperingatkan=true;
+    if(typeof toast==="function") toast("Aplikasi akan terkunci dalam 2 menit bila tidak dipakai.");
+  }
+},15000);
+
+if(sesiAktif()){ _diamSejak=Date.now(); mulaiAplikasi(); } else tampilLogin("");
